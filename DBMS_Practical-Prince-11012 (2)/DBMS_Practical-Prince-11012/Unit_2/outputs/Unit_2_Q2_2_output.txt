@@ -1,0 +1,284 @@
+--------------
+DROP DATABASE IF EXISTS exam_system
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE exam_system
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+DROP PROCEDURE IF EXISTS try_run
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE PROCEDURE try_run(IN p_sql TEXT)
+BEGIN
+    DECLARE v_failed INT DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1 @e_no = MYSQL_ERRNO, @e_msg = MESSAGE_TEXT;
+        SET v_failed = 1;
+        SELECT CONCAT('REJECTED (error ', @e_no, '): ', @e_msg) AS result, p_sql AS statement;
+    END;
+    SET @stmt = p_sql;
+    PREPARE s FROM @stmt;
+    EXECUTE s;
+    DEALLOCATE PREPARE s;
+    IF v_failed = 0 THEN SELECT 'Statement succeeded' AS result, p_sql AS statement; END IF;
+END
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Student (
+    student_id INT PRIMARY KEY,                               
+    name       VARCHAR(80)  NOT NULL,
+    email      VARCHAR(100) NOT NULL UNIQUE
+               CHECK (email LIKE '%_@_%._%')                  
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Subject (
+    subject_id   INT PRIMARY KEY,
+    subject_code VARCHAR(10) NOT NULL UNIQUE,
+    name         VARCHAR(80) NOT NULL
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Exam (
+    exam_id    INT PRIMARY KEY,
+    subject_id INT NOT NULL,
+    exam_date  DATE NOT NULL,
+    exam_type  VARCHAR(10) NOT NULL CHECK (exam_type IN ('MIDTERM','FINAL','QUIZ')),
+    max_marks  INT NOT NULL CHECK (max_marks > 0),
+    UNIQUE (subject_id, exam_date, exam_type),
+    FOREIGN KEY (subject_id) REFERENCES Subject(subject_id)   
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Question (
+    question_id INT PRIMARY KEY,
+    exam_id     INT NOT NULL,
+    q_no        INT NOT NULL CHECK (q_no > 0),
+    q_text      TEXT NOT NULL,
+    correct_opt CHAR(1) NOT NULL CHECK (correct_opt IN ('A','B','C','D')),
+    marks       INT NOT NULL CHECK (marks > 0),
+    UNIQUE (exam_id, q_no),
+    FOREIGN KEY (exam_id) REFERENCES Exam(exam_id) ON DELETE CASCADE
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Student_Response (
+    student_id  INT NOT NULL,
+    question_id INT NOT NULL,
+    chosen_opt  CHAR(1) CHECK (chosen_opt IN ('A','B','C','D')),
+    PRIMARY KEY (student_id, question_id),
+    FOREIGN KEY (student_id)  REFERENCES Student(student_id),
+    FOREIGN KEY (question_id) REFERENCES Question(question_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Student VALUES (1,'Asha Verma','asha@uni.edu'),(2,'Rohan Mehta','rohan@uni.edu')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Subject VALUES (10,'CS301','Database Systems'),(11,'MA201','Linear Algebra')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Exam VALUES (100,10,'2026-12-30','FINAL',50)
+--------------
+
+Query OK, 1 row affected (0.01 sec)
+
+--------------
+INSERT INTO Question VALUES (1000,100,1,'Which key uniquely identifies a row?','A',5),
+                            (1001,100,2,'SQL stands for?','B',5)
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Student_Response VALUES (1,1000,'A'),(1,1001,'C'),(2,1000,'A')
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- Valid data: scores per student ---' AS info
+--------------
+
++----------------------------------------+
+| info                                   |
++----------------------------------------+
+| --- Valid data: scores per student --- |
++----------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT s.name, SUM(CASE WHEN r.chosen_opt = q.correct_opt THEN q.marks ELSE 0 END) AS score
+FROM Student_Response r
+JOIN Student s  ON s.student_id  = r.student_id
+JOIN Question q ON q.question_id = r.question_id
+GROUP BY s.name ORDER BY s.name
+--------------
+
++-------------+-------+
+| name        | score |
++-------------+-------+
+| Asha Verma  |     5 |
+| Rohan Mehta |     5 |
++-------------+-------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT 'Case 1 (entity integrity): duplicate primary key 1' AS info
+--------------
+
++----------------------------------------------------+
+| info                                               |
++----------------------------------------------------+
+| Case 1 (entity integrity): duplicate primary key 1 |
++----------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student VALUES (1,''Duplicate'',''dup@uni.edu'')')
+--------------
+
++----------------------------------------------------------------------+----------------------------------------------------------+
+| result                                                               | statement                                                |
++----------------------------------------------------------------------+----------------------------------------------------------+
+| REJECTED (error 1062): Duplicate entry '1' for key 'Student.PRIMARY' | INSERT INTO Student VALUES (1,'Duplicate','dup@uni.edu') |
++----------------------------------------------------------------------+----------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Case 2 (referential integrity): response for non-existent question' AS info
+--------------
+
++--------------------------------------------------------------------+
+| info                                                               |
++--------------------------------------------------------------------+
+| Case 2 (referential integrity): response for non-existent question |
++--------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student_Response VALUES (1,9999,''A'')')
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------+
+| result                                                                                                                                                                                                                             | statement                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------+
+| REJECTED (error 1452): Cannot add or update a child row: a foreign key constraint fails (`exam_system`.`Student_Response`, CONSTRAINT `Student_Response_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `Question` (`question_id`)) | INSERT INTO Student_Response VALUES (1,9999,'A') |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------+
+1 row in set (0.01 sec)
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+SELECT 'Case 3 (domain integrity): option E not in {A,B,C,D}' AS info
+--------------
+
++------------------------------------------------------+
+| info                                                 |
++------------------------------------------------------+
+| Case 3 (domain integrity): option E not in {A,B,C,D} |
++------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('UPDATE Student_Response SET chosen_opt = ''E'' WHERE student_id = 1 AND question_id = 1000')
+--------------
+
++-------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+| result                                                                        | statement                                                                                |
++-------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+| REJECTED (error 3819): Check constraint 'Student_Response_chk_1' is violated. | UPDATE Student_Response SET chosen_opt = 'E' WHERE student_id = 1 AND question_id = 1000 |
++-------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Case 4 (referential integrity): delete subject used by an exam' AS info
+--------------
+
++----------------------------------------------------------------+
+| info                                                           |
++----------------------------------------------------------------+
+| Case 4 (referential integrity): delete subject used by an exam |
++----------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('DELETE FROM Subject WHERE subject_id = 10')
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------+
+| result                                                                                                                                                                                                      | statement                                 |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------+
+| REJECTED (error 1451): Cannot delete or update a parent row: a foreign key constraint fails (`exam_system`.`Exam`, CONSTRAINT `Exam_ibfk_1` FOREIGN KEY (`subject_id`) REFERENCES `Subject` (`subject_id`)) | DELETE FROM Subject WHERE subject_id = 10 |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Case 5 (entity integrity): NULL primary key' AS info
+--------------
+
++---------------------------------------------+
+| info                                        |
++---------------------------------------------+
+| Case 5 (entity integrity): NULL primary key |
++---------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student VALUES (NULL,''No Key'',''nokey@uni.edu'')')
+--------------
+
++-----------------------------------------------------------+------------------------------------------------------------+
+| result                                                    | statement                                                  |
++-----------------------------------------------------------+------------------------------------------------------------+
+| REJECTED (error 1048): Column 'student_id' cannot be null | INSERT INTO Student VALUES (NULL,'No Key','nokey@uni.edu') |
++-----------------------------------------------------------+------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+Bye

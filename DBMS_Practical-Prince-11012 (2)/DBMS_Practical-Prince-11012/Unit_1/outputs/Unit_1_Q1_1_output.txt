@@ -1,0 +1,261 @@
+--------------
+DROP DATABASE IF EXISTS uni
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE uni
+--------------
+
+Query OK, 1 row affected (0.01 sec)
+
+--------------
+CREATE TABLE Department (
+    dept_id    INT AUTO_INCREMENT PRIMARY KEY,
+    dept_name  VARCHAR(60)  NOT NULL UNIQUE
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Student (
+    student_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80)  NOT NULL,
+    email      VARCHAR(100) UNIQUE,
+    dept_id    INT          NOT NULL,
+    FOREIGN KEY (dept_id) REFERENCES Department(dept_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Course (
+    course_id  INT AUTO_INCREMENT PRIMARY KEY,
+    title      VARCHAR(100) NOT NULL,
+    credits    INT          NOT NULL CHECK (credits BETWEEN 1 AND 6),
+    dept_id    INT          NOT NULL,
+    FOREIGN KEY (dept_id) REFERENCES Department(dept_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.02 sec)
+
+--------------
+CREATE TABLE Enrollment (
+    student_id INT NOT NULL,
+    course_id  INT NOT NULL,
+    grade      VARCHAR(2) CHECK (grade IN ('A+','A','B+','B','C','D','F')),
+    PRIMARY KEY (student_id, course_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id)  REFERENCES Course(course_id)   ON DELETE CASCADE
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+INSERT INTO Department(dept_name) VALUES ('Computer Science'),('Mathematics')
+--------------
+
+Query OK, 2 rows affected (0.01 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Student(name,email,dept_id) VALUES
+ ('Asha Verma','asha@uni.edu',1),('Rohan Mehta','rohan@uni.edu',1),('Neha Singh','neha@uni.edu',2)
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Course(title,credits,dept_id) VALUES
+ ('Database Systems',4,1),('Linear Algebra',3,2)
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Enrollment VALUES (1,1,'A'),(2,1,'B+'),(3,2,'A+')
+--------------
+
+Query OK, 3 rows affected (0.01 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+CREATE VIEW student_view AS
+SELECT s.student_id, s.name, c.title AS course, e.grade
+FROM Student s
+JOIN Enrollment e ON e.student_id = s.student_id
+JOIN Course c     ON c.course_id  = e.course_id
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE VIEW exam_cell_view AS
+SELECT d.dept_name, c.title, COUNT(*) AS students, COUNT(e.grade) AS graded
+FROM Enrollment e
+JOIN Course c     ON c.course_id = e.course_id
+JOIN Department d ON d.dept_id   = c.dept_id
+GROUP BY d.dept_name, c.title
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT '--- student_view (external level) ---' AS info
+--------------
+
++---------------------------------------+
+| info                                  |
++---------------------------------------+
+| --- student_view (external level) --- |
++---------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM student_view
+--------------
+
++------------+-------------+------------------+-------+
+| student_id | name        | course           | grade |
++------------+-------------+------------------+-------+
+|          1 | Asha Verma  | Database Systems | A     |
+|          2 | Rohan Mehta | Database Systems | B+    |
+|          3 | Neha Singh  | Linear Algebra   | A+    |
++------------+-------------+------------------+-------+
+3 rows in set (0.00 sec)
+
+--------------
+SELECT '--- exam_cell_view (external level) ---' AS info
+--------------
+
++-----------------------------------------+
+| info                                    |
++-----------------------------------------+
+| --- exam_cell_view (external level) --- |
++-----------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM exam_cell_view
+--------------
+
++------------------+------------------+----------+--------+
+| dept_name        | title            | students | graded |
++------------------+------------------+----------+--------+
+| Computer Science | Database Systems |        2 |      2 |
+| Mathematics      | Linear Algebra   |        1 |      1 |
++------------------+------------------+----------+--------+
+2 rows in set (0.00 sec)
+
+--------------
+ALTER TABLE Student ADD COLUMN phone VARCHAR(15)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- after ALTER TABLE: student_view still works unchanged ---' AS info
+--------------
+
++---------------------------------------------------------------+
+| info                                                          |
++---------------------------------------------------------------+
+| --- after ALTER TABLE: student_view still works unchanged --- |
++---------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM student_view
+--------------
+
++------------+-------------+------------------+-------+
+| student_id | name        | course           | grade |
++------------+-------------+------------------+-------+
+|          1 | Asha Verma  | Database Systems | A     |
+|          2 | Rohan Mehta | Database Systems | B+    |
+|          3 | Neha Singh  | Linear Algebra   | A+    |
++------------+-------------+------------------+-------+
+3 rows in set (0.00 sec)
+
+--------------
+SELECT '--- EXPLAIN before index on name (full table scan, type=ALL) ---' AS info
+--------------
+
++------------------------------------------------------------------+
+| info                                                             |
++------------------------------------------------------------------+
+| --- EXPLAIN before index on name (full table scan, type=ALL) --- |
++------------------------------------------------------------------+
+1 row in set (0.01 sec)
+
+--------------
+EXPLAIN SELECT * FROM Student WHERE name = 'Asha Verma'
+--------------
+
++----+-------------+---------+------------+------+---------------+------+---------+------+------+----------+-------------+
+| id | select_type | table   | partitions | type | possible_keys | key  | key_len | ref  | rows | filtered | Extra       |
++----+-------------+---------+------------+------+---------------+------+---------+------+------+----------+-------------+
+|  1 | SIMPLE      | Student | NULL       | ALL  | NULL          | NULL | NULL    | NULL |    3 |    33.33 | Using where |
++----+-------------+---------+------------+------+---------------+------+---------+------+------+----------+-------------+
+1 row in set, 1 warning (0.00 sec)
+
+--------------
+CREATE INDEX idx_student_name ON Student(name)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- EXPLAIN after index (type=ref, key=idx_student_name) ---' AS info
+--------------
+
++--------------------------------------------------------------+
+| info                                                         |
++--------------------------------------------------------------+
+| --- EXPLAIN after index (type=ref, key=idx_student_name) --- |
++--------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+EXPLAIN SELECT * FROM Student WHERE name = 'Asha Verma'
+--------------
+
++----+-------------+---------+------------+------+------------------+------------------+---------+-------+------+----------+-------+
+| id | select_type | table   | partitions | type | possible_keys    | key              | key_len | ref   | rows | filtered | Extra |
++----+-------------+---------+------------+------+------------------+------------------+---------+-------+------+----------+-------+
+|  1 | SIMPLE      | Student | NULL       | ref  | idx_student_name | idx_student_name | 322     | const |    1 |   100.00 | NULL  |
++----+-------------+---------+------------+------+------------------+------------------+---------+-------+------+----------+-------+
+1 row in set, 1 warning (0.00 sec)
+
+--------------
+SELECT '--- same query, same result ---' AS info
+--------------
+
++---------------------------------+
+| info                            |
++---------------------------------+
+| --- same query, same result --- |
++---------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM Student WHERE name = 'Asha Verma'
+--------------
+
++------------+------------+--------------+---------+-------+
+| student_id | name       | email        | dept_id | phone |
++------------+------------+--------------+---------+-------+
+|          1 | Asha Verma | asha@uni.edu |       1 | NULL  |
++------------+------------+--------------+---------+-------+
+1 row in set (0.00 sec)
+
+Bye

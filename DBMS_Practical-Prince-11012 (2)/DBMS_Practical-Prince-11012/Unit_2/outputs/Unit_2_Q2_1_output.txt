@@ -1,0 +1,246 @@
+--------------
+DROP DATABASE IF EXISTS placement
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE placement
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+CREATE TABLE Department (
+    dept_id   INT AUTO_INCREMENT PRIMARY KEY,
+    dept_name VARCHAR(60) NOT NULL UNIQUE
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Student (
+    student_id INT AUTO_INCREMENT PRIMARY KEY,
+    first_name VARCHAR(40) NOT NULL,             
+    last_name  VARCHAR(40) NOT NULL,
+    dob        DATE NOT NULL,
+    cgpa       DECIMAL(4,2) CHECK (cgpa BETWEEN 0 AND 10),
+    dept_id    INT NOT NULL,                     
+    FOREIGN KEY (dept_id) REFERENCES Department(dept_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Student_Phone (                     
+    student_id INT,
+    phone      VARCHAR(15),
+    PRIMARY KEY (student_id, phone),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id) ON DELETE CASCADE
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Company (
+    company_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL UNIQUE,
+    city       VARCHAR(50)
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Job (
+    job_id      INT AUTO_INCREMENT PRIMARY KEY,
+    company_id  INT NOT NULL,
+    title       VARCHAR(80) NOT NULL,
+    package_lpa DECIMAL(5,2) CHECK (package_lpa > 0),
+    min_cgpa    DECIMAL(4,2) DEFAULT 0,
+    FOREIGN KEY (company_id) REFERENCES Company(company_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Application (                       
+    application_id INT AUTO_INCREMENT PRIMARY KEY,
+    student_id     INT NOT NULL,
+    job_id         INT NOT NULL,
+    applied_on     DATE NOT NULL DEFAULT (CURRENT_DATE),
+    status         VARCHAR(12) NOT NULL DEFAULT 'APPLIED'
+                   CHECK (status IN ('APPLIED','SHORTLISTED','SELECTED','REJECTED')),
+    UNIQUE (student_id, job_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id),
+    FOREIGN KEY (job_id)     REFERENCES Job(job_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Interview (
+    application_id INT,
+    round_no       INT CHECK (round_no > 0),
+    scheduled_at   DATETIME NOT NULL,
+    outcome        VARCHAR(10) DEFAULT 'PENDING' CHECK (outcome IN ('PASS','FAIL','PENDING')),
+    PRIMARY KEY (application_id, round_no),      
+    FOREIGN KEY (application_id) REFERENCES Application(application_id) ON DELETE CASCADE
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE VIEW Student_v AS
+SELECT s.*, TIMESTAMPDIFF(YEAR, s.dob, CURDATE()) AS age FROM Student s
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Department(dept_name) VALUES ('CSE'),('ECE')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Student(first_name,last_name,dob,cgpa,dept_id) VALUES
+ ('Asha','Verma','2004-03-10',8.9,1),('Rohan','Mehta','2003-07-21',7.4,1),('Neha','Singh','2004-01-15',8.1,2)
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Student_Phone VALUES (1,'9111111111'),(1,'9222222222'),(2,'9333333333')
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Company(name,city) VALUES ('TechNova','Bengaluru'),('DataWorks','Pune')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Job(company_id,title,package_lpa,min_cgpa) VALUES
+ (1,'Software Engineer',12,8.0),(2,'Data Analyst',8,7.0)
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Application(student_id,job_id,status) VALUES
+ (1,1,'SHORTLISTED'),(2,2,'APPLIED'),(3,2,'SHORTLISTED'),(1,2,'APPLIED')
+--------------
+
+Query OK, 4 rows affected (0.01 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Interview VALUES (1,1,'2026-12-28 10:00','PASS'),(1,2,'2026-12-29 11:00','PENDING'),
+                             (3,1,'2026-12-28 14:00','PENDING')
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- Students with derived age and multivalued phones ---' AS info
+--------------
+
++----------------------------------------------------------+
+| info                                                     |
++----------------------------------------------------------+
+| --- Students with derived age and multivalued phones --- |
++----------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT v.student_id, CONCAT(v.first_name,' ',v.last_name) AS name, v.age,
+       GROUP_CONCAT(p.phone ORDER BY p.phone SEPARATOR ', ') AS phones
+FROM Student_v v LEFT JOIN Student_Phone p ON p.student_id = v.student_id
+GROUP BY v.student_id, v.first_name, v.last_name, v.age
+ORDER BY v.student_id
+--------------
+
++------------+-------------+------+------------------------+
+| student_id | name        | age  | phones                 |
++------------+-------------+------+------------------------+
+|          1 | Asha Verma  |   22 | 9111111111, 9222222222 |
+|          2 | Rohan Mehta |   23 | 9333333333             |
+|          3 | Neha Singh  |   22 | NULL                   |
++------------+-------------+------+------------------------+
+3 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Applications with student, company, job (M:N resolved) ---' AS info
+--------------
+
++----------------------------------------------------------------+
+| info                                                           |
++----------------------------------------------------------------+
+| --- Applications with student, company, job (M:N resolved) --- |
++----------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT s.first_name, c.name AS company, j.title, a.status
+FROM Application a
+JOIN Student s ON s.student_id = a.student_id
+JOIN Job j     ON j.job_id     = a.job_id
+JOIN Company c ON c.company_id = j.company_id
+ORDER BY a.application_id
+--------------
+
++------------+-----------+-------------------+-------------+
+| first_name | company   | title             | status      |
++------------+-----------+-------------------+-------------+
+| Asha       | TechNova  | Software Engineer | SHORTLISTED |
+| Rohan      | DataWorks | Data Analyst      | APPLIED     |
+| Neha       | DataWorks | Data Analyst      | SHORTLISTED |
+| Asha       | DataWorks | Data Analyst      | APPLIED     |
++------------+-----------+-------------------+-------------+
+4 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Interview schedule ---' AS info
+--------------
+
++----------------------------+
+| info                       |
++----------------------------+
+| --- Interview schedule --- |
++----------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT s.first_name, j.title, i.round_no, i.scheduled_at, i.outcome
+FROM Interview i
+JOIN Application a ON a.application_id = i.application_id
+JOIN Student s     ON s.student_id = a.student_id
+JOIN Job j         ON j.job_id = a.job_id
+ORDER BY s.first_name, i.round_no
+--------------
+
++------------+-------------------+----------+---------------------+---------+
+| first_name | title             | round_no | scheduled_at        | outcome |
++------------+-------------------+----------+---------------------+---------+
+| Asha       | Software Engineer |        1 | 2026-12-28 10:00:00 | PASS    |
+| Asha       | Software Engineer |        2 | 2026-12-29 11:00:00 | PENDING |
+| Neha       | Data Analyst      |        1 | 2026-12-28 14:00:00 | PENDING |
++------------+-------------------+----------+---------------------+---------+
+3 rows in set (0.00 sec)
+
+Bye

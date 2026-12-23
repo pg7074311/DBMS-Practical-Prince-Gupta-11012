@@ -1,0 +1,241 @@
+--------------
+DROP DATABASE IF EXISTS clinic
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE clinic
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+DROP PROCEDURE IF EXISTS try_run
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.01 sec)
+
+--------------
+CREATE PROCEDURE try_run(IN p_sql TEXT)
+BEGIN
+    DECLARE v_failed INT DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1 @e_no = MYSQL_ERRNO, @e_msg = MESSAGE_TEXT;
+        SET v_failed = 1;
+        SELECT CONCAT('REJECTED (error ', @e_no, '): ', @e_msg) AS result, p_sql AS statement;
+    END;
+    SET @stmt = p_sql;
+    PREPARE s FROM @stmt;
+    EXECUTE s;
+    DEALLOCATE PREPARE s;
+    IF v_failed = 0 THEN SELECT 'Statement succeeded' AS result, p_sql AS statement; END IF;
+END
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Patient (
+    patient_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    dob        DATE,
+    phone      VARCHAR(15) UNIQUE
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Doctor (
+    doctor_id      INT AUTO_INCREMENT PRIMARY KEY,
+    name           VARCHAR(80) NOT NULL,
+    specialization VARCHAR(60) NOT NULL
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Appointment (
+    appt_id    INT AUTO_INCREMENT PRIMARY KEY,
+    patient_id INT NOT NULL,
+    doctor_id  INT NOT NULL,
+    appt_time  DATETIME NOT NULL,
+    status     VARCHAR(12) NOT NULL DEFAULT 'BOOKED'
+               CHECK (status IN ('BOOKED','DONE','CANCELLED')),
+    UNIQUE (doctor_id, appt_time),               
+    FOREIGN KEY (patient_id) REFERENCES Patient(patient_id),
+    FOREIGN KEY (doctor_id)  REFERENCES Doctor(doctor_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Prescription (
+    presc_id INT AUTO_INCREMENT PRIMARY KEY,
+    appt_id  INT NOT NULL,
+    medicine VARCHAR(100) NOT NULL,
+    dosage   VARCHAR(50),
+    FOREIGN KEY (appt_id) REFERENCES Appointment(appt_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Billing (
+    bill_id INT AUTO_INCREMENT PRIMARY KEY,
+    appt_id INT NOT NULL UNIQUE,
+    amount  DECIMAL(10,2) NOT NULL CHECK (amount >= 0),
+    paid    BOOLEAN NOT NULL DEFAULT FALSE,
+    FOREIGN KEY (appt_id) REFERENCES Appointment(appt_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Patient(name,dob,phone) VALUES
+ ('Meena Rao','1990-05-14','9000000001'),('Karan Shah','1985-11-02','9000000002')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Doctor(name,specialization) VALUES
+ ('Dr. Iyer','General Medicine'),('Dr. Das','Dermatology')
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Appointment(patient_id,doctor_id,appt_time,status) VALUES
+ (1,1,'2026-12-22 10:00','DONE'),(2,2,'2026-12-22 11:00','BOOKED'),(1,2,'2026-12-23 09:30','BOOKED')
+--------------
+
+Query OK, 3 rows affected (0.01 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Prescription(appt_id,medicine,dosage) VALUES (1,'Paracetamol 500mg','1 tab twice daily')
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+INSERT INTO Billing(appt_id,amount,paid) VALUES (1,500.00,TRUE),(2,800.00,FALSE)
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- Instance: appointments with names ---' AS info
+--------------
+
++-------------------------------------------+
+| info                                      |
++-------------------------------------------+
+| --- Instance: appointments with names --- |
++-------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT a.appt_id, p.name AS patient, d.name AS doctor, a.appt_time, a.status
+FROM Appointment a
+JOIN Patient p ON p.patient_id = a.patient_id
+JOIN Doctor  d ON d.doctor_id  = a.doctor_id
+ORDER BY a.appt_id
+--------------
+
++---------+------------+----------+---------------------+--------+
+| appt_id | patient    | doctor   | appt_time           | status |
++---------+------------+----------+---------------------+--------+
+|       1 | Meena Rao  | Dr. Iyer | 2026-12-22 10:00:00 | DONE   |
+|       2 | Karan Shah | Dr. Das  | 2026-12-22 11:00:00 | BOOKED |
+|       3 | Meena Rao  | Dr. Das  | 2026-12-23 09:30:00 | BOOKED |
++---------+------------+----------+---------------------+--------+
+3 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Unpaid bills ---' AS info
+--------------
+
++----------------------+
+| info                 |
++----------------------+
+| --- Unpaid bills --- |
++----------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT p.name, b.amount
+FROM Billing b
+JOIN Appointment a ON a.appt_id = b.appt_id
+JOIN Patient p     ON p.patient_id = a.patient_id
+WHERE NOT b.paid
+--------------
+
++------------+--------+
+| name       | amount |
++------------+--------+
+| Karan Shah | 800.00 |
++------------+--------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT '=== Expected errors (consistency enforcement) ===' AS info
+--------------
+
++---------------------------------------------------+
+| info                                              |
++---------------------------------------------------+
+| === Expected errors (consistency enforcement) === |
++---------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Appointment(patient_id,doctor_id,appt_time) VALUES (99,1,''2026-12-25 10:00'')')
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+| result                                                                                                                                                                                                           | statement                                                                                |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+| REJECTED (error 1452): Cannot add or update a child row: a foreign key constraint fails (`clinic`.`Appointment`, CONSTRAINT `Appointment_ibfk_1` FOREIGN KEY (`patient_id`) REFERENCES `Patient` (`patient_id`)) | INSERT INTO Appointment(patient_id,doctor_id,appt_time) VALUES (99,1,'2026-12-25 10:00') |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------+
+1 row in set (0.01 sec)
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CALL try_run('INSERT INTO Appointment(patient_id,doctor_id,appt_time) VALUES (2,1,''2026-12-22 10:00'')')
+--------------
+
++------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------+
+| result                                                                                         | statement                                                                               |
++------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------+
+| REJECTED (error 1062): Duplicate entry '1-2026-12-22 10:00:00' for key 'Appointment.doctor_id' | INSERT INTO Appointment(patient_id,doctor_id,appt_time) VALUES (2,1,'2026-12-22 10:00') |
++------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Billing(appt_id,amount) VALUES (3,-5)')
+--------------
+
++----------------------------------------------------------------------+---------------------------------------------------+
+| result                                                               | statement                                         |
++----------------------------------------------------------------------+---------------------------------------------------+
+| REJECTED (error 3819): Check constraint 'Billing_chk_1' is violated. | INSERT INTO Billing(appt_id,amount) VALUES (3,-5) |
++----------------------------------------------------------------------+---------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+Bye

@@ -1,0 +1,311 @@
+--------------
+DROP DATABASE IF EXISTS retail
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE retail
+--------------
+
+Query OK, 1 row affected (0.01 sec)
+
+--------------
+CREATE TABLE Customer (
+    customer_id INT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(80) NOT NULL,
+    city        VARCHAR(50)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Product (
+    product_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    category   VARCHAR(40) NOT NULL,
+    price      DECIMAL(10,2) NOT NULL CHECK (price > 0)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Orders (
+    order_id    INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    order_date  DATE NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES Customer(customer_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Order_Item (
+    order_id   INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity   INT NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (order_id, product_id),
+    FOREIGN KEY (order_id)   REFERENCES Orders(order_id),
+    FOREIGN KEY (product_id) REFERENCES Product(product_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Customer(name,city) VALUES
+ ('Asha','Delhi'),('Rohan','Mumbai'),('Neha','Pune'),('Vikram','Delhi'),('Sara','Chennai')
+--------------
+
+Query OK, 5 rows affected (0.01 sec)
+Records: 5  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Product(name,category,price) VALUES
+ ('Laptop','Electronics',55000),('Phone','Electronics',20000),('Headphones','Electronics',3000),
+ ('Desk','Furniture',7000),('Chair','Furniture',4500),('Notebook','Stationery',60),
+ ('Pen Set','Stationery',150),('Lamp','Furniture',1200)
+--------------
+
+Query OK, 8 rows affected (0.00 sec)
+Records: 8  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Orders(customer_id,order_date) VALUES
+ (1,'2026-10-05'),(1,'2026-11-12'),(2,'2026-10-20'),(3,'2026-11-03'),
+ (3,'2026-12-01'),(4,'2026-12-10'),(2,'2026-12-15')
+--------------
+
+Query OK, 7 rows affected (0.00 sec)
+Records: 7  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Order_Item VALUES
+ (1,1,1),(1,3,2),(2,6,10),(3,2,1),(3,5,2),(4,4,1),(4,6,5),(5,2,2),(6,5,1),(7,1,1),(7,3,1)
+--------------
+
+Query OK, 11 rows affected (0.00 sec)
+Records: 11  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- Q1: customer-wise order totals ---' AS info
+--------------
+
++----------------------------------------+
+| info                                   |
++----------------------------------------+
+| --- Q1: customer-wise order totals --- |
++----------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT c.name, COUNT(DISTINCT o.order_id) AS orders,
+       COALESCE(SUM(oi.quantity*p.price),0) AS total_spent
+FROM Customer c
+LEFT JOIN Orders o      ON o.customer_id = c.customer_id
+LEFT JOIN Order_Item oi ON oi.order_id   = o.order_id
+LEFT JOIN Product p     ON p.product_id  = oi.product_id
+GROUP BY c.name ORDER BY total_spent DESC
+--------------
+
++--------+--------+-------------+
+| name   | orders | total_spent |
++--------+--------+-------------+
+| Rohan  |      2 |    87000.00 |
+| Asha   |      2 |    61600.00 |
+| Neha   |      2 |    47300.00 |
+| Vikram |      1 |     4500.00 |
+| Sara   |      0 |        0.00 |
++--------+--------+-------------+
+5 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q2: products never ordered ---' AS info
+--------------
+
++------------------------------------+
+| info                               |
++------------------------------------+
+| --- Q2: products never ordered --- |
++------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT product_id, name FROM Product
+WHERE product_id NOT IN (SELECT DISTINCT product_id FROM Order_Item)
+--------------
+
++------------+---------+
+| product_id | name    |
++------------+---------+
+|          7 | Pen Set |
+|          8 | Lamp    |
++------------+---------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q3: highest-value order ---' AS info
+--------------
+
++---------------------------------+
+| info                            |
++---------------------------------+
+| --- Q3: highest-value order --- |
++---------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT o.order_id, c.name, SUM(oi.quantity*p.price) AS order_value
+FROM Orders o
+JOIN Customer c    ON c.customer_id = o.customer_id
+JOIN Order_Item oi ON oi.order_id   = o.order_id
+JOIN Product p     ON p.product_id  = oi.product_id
+GROUP BY o.order_id, c.name
+ORDER BY order_value DESC LIMIT 1
+--------------
+
++----------+------+-------------+
+| order_id | name | order_value |
++----------+------+-------------+
+|        1 | Asha |    61000.00 |
++----------+------+-------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT '--- Q4: monthly revenue ---' AS info
+--------------
+
++-----------------------------+
+| info                        |
++-----------------------------+
+| --- Q4: monthly revenue --- |
++-----------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT DATE_FORMAT(o.order_date,'%Y-%m') AS month, SUM(oi.quantity*p.price) AS revenue
+FROM Orders o
+JOIN Order_Item oi ON oi.order_id  = o.order_id
+JOIN Product p     ON p.product_id = oi.product_id
+GROUP BY DATE_FORMAT(o.order_date,'%Y-%m') ORDER BY month
+--------------
+
++---------+-----------+
+| month   | revenue   |
++---------+-----------+
+| 2026-10 |  90000.00 |
+| 2026-11 |   7900.00 |
+| 2026-12 | 102500.00 |
++---------+-----------+
+3 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q5: category-wise sales (> 5000) ---' AS info
+--------------
+
++------------------------------------------+
+| info                                     |
++------------------------------------------+
+| --- Q5: category-wise sales (> 5000) --- |
++------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT p.category, SUM(oi.quantity) AS units, SUM(oi.quantity*p.price) AS sales
+FROM Order_Item oi JOIN Product p ON p.product_id = oi.product_id
+GROUP BY p.category HAVING SUM(oi.quantity*p.price) > 5000 ORDER BY sales DESC
+--------------
+
++-------------+-------+-----------+
+| category    | units | sales     |
++-------------+-------+-----------+
+| Electronics |     8 | 179000.00 |
+| Furniture   |     4 |  20500.00 |
++-------------+-------+-----------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q6: customers spending above the average customer ---' AS info
+--------------
+
++-----------------------------------------------------------+
+| info                                                      |
++-----------------------------------------------------------+
+| --- Q6: customers spending above the average customer --- |
++-----------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+WITH totals AS (
+    SELECT o.customer_id, SUM(oi.quantity*p.price) AS spent
+    FROM Orders o
+    JOIN Order_Item oi ON oi.order_id  = o.order_id
+    JOIN Product p     ON p.product_id = oi.product_id
+    GROUP BY o.customer_id)
+SELECT c.name, t.spent
+FROM totals t JOIN Customer c ON c.customer_id = t.customer_id
+WHERE t.spent > (SELECT AVG(spent) FROM totals) ORDER BY t.spent DESC
+--------------
+
++-------+----------+
+| name  | spent    |
++-------+----------+
+| Rohan | 87000.00 |
+| Asha  | 61600.00 |
++-------+----------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q7: products above their category average (correlated) ---' AS info
+--------------
+
++----------------------------------------------------------------+
+| info                                                           |
++----------------------------------------------------------------+
+| --- Q7: products above their category average (correlated) --- |
++----------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT p.name, p.category, p.price FROM Product p
+WHERE p.price > (SELECT AVG(p2.price) FROM Product p2 WHERE p2.category = p.category)
+ORDER BY p.category, p.price DESC
+--------------
+
++---------+-------------+----------+
+| name    | category    | price    |
++---------+-------------+----------+
+| Laptop  | Electronics | 55000.00 |
+| Desk    | Furniture   |  7000.00 |
+| Chair   | Furniture   |  4500.00 |
+| Pen Set | Stationery  |   150.00 |
++---------+-------------+----------+
+4 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Q8: customers with no orders ---' AS info
+--------------
+
++--------------------------------------+
+| info                                 |
++--------------------------------------+
+| --- Q8: customers with no orders --- |
++--------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT c.name FROM Customer c LEFT JOIN Orders o ON o.customer_id = c.customer_id
+WHERE o.order_id IS NULL
+--------------
+
++------+
+| name |
++------+
+| Sara |
++------+
+1 row in set (0.00 sec)
+
+Bye

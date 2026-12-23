@@ -1,0 +1,300 @@
+--------------
+DROP DATABASE IF EXISTS bank
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE bank
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SET SQL_SAFE_UPDATES = 0
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+DROP PROCEDURE IF EXISTS try_run
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE PROCEDURE try_run(IN p_sql TEXT)
+BEGIN
+    DECLARE v_failed INT DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1 @e_no = MYSQL_ERRNO, @e_msg = MESSAGE_TEXT;
+        SET v_failed = 1;
+        SELECT CONCAT('REJECTED (error ', @e_no, '): ', @e_msg) AS result, p_sql AS statement;
+    END;
+    SET @stmt = p_sql;
+    PREPARE s FROM @stmt;
+    EXECUTE s;
+    DEALLOCATE PREPARE s;
+    IF v_failed = 0 THEN SELECT 'Statement succeeded' AS result, p_sql AS statement; END IF;
+END
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Account (
+    acc_no  INT PRIMARY KEY,
+    holder  VARCHAR(50) NOT NULL,
+    balance DECIMAL(12,2) NOT NULL CHECK (balance >= 0)
+) ENGINE=InnoDB
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+INSERT INTO Account VALUES (1,'Asha',1000),(2,'Rohan',500)
+--------------
+
+Query OK, 2 rows affected (0.01 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- E1: transfer 300 from Asha to Rohan, COMMIT ---' AS info
+--------------
+
++-----------------------------------------------------+
+| info                                                |
++-----------------------------------------------------+
+| --- E1: transfer 300 from Asha to Rohan, COMMIT --- |
++-----------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+UPDATE Account SET balance = balance - 300 WHERE acc_no = 1
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+UPDATE Account SET balance = balance + 300 WHERE acc_no = 2
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT * FROM Account ORDER BY acc_no
+--------------
+
++--------+--------+---------+
+| acc_no | holder | balance |
++--------+--------+---------+
+|      1 | Asha   |  700.00 |
+|      2 | Rohan  |  800.00 |
++--------+--------+---------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- E2: transfer 5000 (more than balance) fails, ROLLBACK ---' AS info
+--------------
+
++---------------------------------------------------------------+
+| info                                                          |
++---------------------------------------------------------------+
+| --- E2: transfer 5000 (more than balance) fails, ROLLBACK --- |
++---------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+UPDATE Account SET balance = balance + 5000 WHERE acc_no = 2
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+CALL try_run('UPDATE Account SET balance = balance - 5000 WHERE acc_no = 1')
+--------------
+
++----------------------------------------------------------------------+--------------------------------------------------------------+
+| result                                                               | statement                                                    |
++----------------------------------------------------------------------+--------------------------------------------------------------+
+| REJECTED (error 3819): Check constraint 'Account_chk_1' is violated. | UPDATE Account SET balance = balance - 5000 WHERE acc_no = 1 |
++----------------------------------------------------------------------+--------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'inside transaction, before ROLLBACK (Rohan wrongly credited)' AS info
+--------------
+
++--------------------------------------------------------------+
+| info                                                         |
++--------------------------------------------------------------+
+| inside transaction, before ROLLBACK (Rohan wrongly credited) |
++--------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM Account ORDER BY acc_no
+--------------
+
++--------+--------+---------+
+| acc_no | holder | balance |
++--------+--------+---------+
+|      1 | Asha   |  700.00 |
+|      2 | Rohan  | 5800.00 |
++--------+--------+---------+
+2 rows in set (0.00 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'after ROLLBACK (back to the committed state)' AS info
+--------------
+
++----------------------------------------------+
+| info                                         |
++----------------------------------------------+
+| after ROLLBACK (back to the committed state) |
++----------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT * FROM Account ORDER BY acc_no
+--------------
+
++--------+--------+---------+
+| acc_no | holder | balance |
++--------+--------+---------+
+|      1 | Asha   |  700.00 |
+|      2 | Rohan  |  800.00 |
++--------+--------+---------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- E3: atomic increments (no read-then-write gap) ---' AS info
+--------------
+
++--------------------------------------------------------+
+| info                                                   |
++--------------------------------------------------------+
+| --- E3: atomic increments (no read-then-write gap) --- |
++--------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+UPDATE Account SET balance = balance + 200 WHERE acc_no = 1
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+UPDATE Account SET balance = balance - 100 WHERE acc_no = 1
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT * FROM Account WHERE acc_no = 1
+--------------
+
++--------+--------+---------+
+| acc_no | holder | balance |
++--------+--------+---------+
+|      1 | Asha   |  800.00 |
++--------+--------+---------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT '--- E4: SELECT ... FOR UPDATE ---' AS info
+--------------
+
++-----------------------------------+
+| info                              |
++-----------------------------------+
+| --- E4: SELECT ... FOR UPDATE --- |
++-----------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT balance FROM Account WHERE acc_no = 1 FOR UPDATE
+--------------
+
++---------+
+| balance |
++---------+
+|  800.00 |
++---------+
+1 row in set (0.00 sec)
+
+--------------
+UPDATE Account SET balance = balance + 50 WHERE acc_no = 1
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT * FROM Account WHERE acc_no = 1
+--------------
+
++--------+--------+---------+
+| acc_no | holder | balance |
++--------+--------+---------+
+|      1 | Asha   |  850.00 |
++--------+--------+---------+
+1 row in set (0.00 sec)
+
+Bye

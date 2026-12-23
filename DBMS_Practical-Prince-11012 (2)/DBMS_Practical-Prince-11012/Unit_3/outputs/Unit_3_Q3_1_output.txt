@@ -1,0 +1,453 @@
+--------------
+DROP DATABASE IF EXISTS academic
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE academic
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SET SQL_SAFE_UPDATES = 0
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+DROP PROCEDURE IF EXISTS try_run
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE PROCEDURE try_run(IN p_sql TEXT)
+BEGIN
+    DECLARE v_failed INT DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1 @e_no = MYSQL_ERRNO, @e_msg = MESSAGE_TEXT;
+        SET v_failed = 1;
+        SELECT CONCAT('REJECTED (error ', @e_no, '): ', @e_msg) AS result, p_sql AS statement;
+    END;
+    SET @stmt = p_sql;
+    PREPARE s FROM @stmt;
+    EXECUTE s;
+    DEALLOCATE PREPARE s;
+    IF v_failed = 0 THEN SELECT 'Statement succeeded' AS result, p_sql AS statement; END IF;
+END
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Department (
+    dept_id   INT AUTO_INCREMENT PRIMARY KEY,
+    dept_name VARCHAR(60) NOT NULL UNIQUE,
+    building  VARCHAR(40)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Faculty (
+    faculty_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    email      VARCHAR(100) NOT NULL UNIQUE,
+    salary     DECIMAL(10,2) CHECK (salary > 0),
+    dept_id    INT NOT NULL,
+    FOREIGN KEY (dept_id) REFERENCES Department(dept_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Student (
+    student_id INT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    email      VARCHAR(100) NOT NULL UNIQUE,
+    age        INT CHECK (age BETWEEN 16 AND 60),
+    cgpa       DECIMAL(4,2) CHECK (cgpa BETWEEN 0 AND 10),
+    dept_id    INT NOT NULL,
+    FOREIGN KEY (dept_id) REFERENCES Department(dept_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Course (
+    course_id  INT AUTO_INCREMENT PRIMARY KEY,
+    title      VARCHAR(100) NOT NULL,
+    credits    INT NOT NULL CHECK (credits BETWEEN 1 AND 6),
+    dept_id    INT NOT NULL,
+    faculty_id INT,
+    FOREIGN KEY (dept_id)    REFERENCES Department(dept_id),
+    FOREIGN KEY (faculty_id) REFERENCES Faculty(faculty_id) ON DELETE SET NULL
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Enrollment (
+    student_id INT NOT NULL,
+    course_id  INT NOT NULL,
+    grade      VARCHAR(2) CHECK (grade IN ('A+','A','B+','B','C','D','F')),
+    PRIMARY KEY (student_id, course_id),
+    FOREIGN KEY (student_id) REFERENCES Student(student_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id)  REFERENCES Course(course_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Department(dept_name,building) VALUES
+ ('Computer Science','Block A'),('Mathematics','Block B'),('Physics','Block C')
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Faculty(name,email,salary,dept_id) VALUES
+ ('Dr. Iyer','iyer@uni.edu',90000,1),('Dr. Rao','rao@uni.edu',85000,1),
+ ('Dr. Khan','khan@uni.edu',80000,2),('Dr. Das','das@uni.edu',82000,3)
+--------------
+
+Query OK, 4 rows affected (0.01 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES
+ ('Asha Verma','asha@uni.edu',20,8.9,1),('Rohan Mehta','rohan@uni.edu',21,7.4,1),
+ ('Neha Singh','neha@uni.edu',19,8.1,2),('Vikram Patel','vikram@uni.edu',22,6.8,3),
+ ('Sara Khan','sara@uni.edu',20,9.2,1),('Arjun Nair','arjun@uni.edu',21,7.9,2),
+ ('Priya Joshi','priya@uni.edu',20,8.5,3),('Dev Malhotra','dev@uni.edu',23,6.1,1)
+--------------
+
+Query OK, 8 rows affected (0.00 sec)
+Records: 8  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Course(title,credits,dept_id,faculty_id) VALUES
+ ('Database Systems',4,1,1),('Operating Systems',4,1,2),('Linear Algebra',3,2,3),
+ ('Calculus',3,2,3),('Quantum Physics',4,3,4),('Data Structures',4,1,2)
+--------------
+
+Query OK, 6 rows affected (0.00 sec)
+Records: 6  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Enrollment VALUES
+ (1,1,'A'),(1,2,'A+'),(1,6,'B+'),(2,1,'B'),(2,6,'C'),(3,3,'A'),
+ (3,4,'B+'),(4,5,'B'),(5,1,'A+'),(5,2,'A'),(6,3,'B'),(7,5,'A')
+--------------
+
+Query OK, 12 rows affected (0.00 sec)
+Records: 12  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT '--- Row counts ---' AS info
+--------------
+
++--------------------+
+| info               |
++--------------------+
+| --- Row counts --- |
++--------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT 'students' AS tbl, COUNT(*) AS cnt FROM Student UNION ALL SELECT 'departments',COUNT(*) FROM Department
+UNION ALL SELECT 'faculty',COUNT(*) FROM Faculty UNION ALL SELECT 'courses',COUNT(*) FROM Course
+UNION ALL SELECT 'enrollments',COUNT(*) FROM Enrollment
+--------------
+
++-------------+-----+
+| tbl         | cnt |
++-------------+-----+
+| students    |   8 |
+| departments |   3 |
+| faculty     |   4 |
+| courses     |   6 |
+| enrollments |  12 |
++-------------+-----+
+5 rows in set (0.00 sec)
+
+--------------
+ALTER TABLE Student ADD COLUMN phone VARCHAR(15)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+ALTER TABLE Student MODIFY COLUMN name VARCHAR(100) NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+ALTER TABLE Course  ADD CONSTRAINT uq_course_title UNIQUE (title)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+ALTER TABLE Student RENAME COLUMN phone TO contact_no
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+ALTER TABLE Student DROP COLUMN contact_no
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+Records: 0  Duplicates: 0  Warnings: 0
+
+--------------
+UPDATE Student SET cgpa = 8.0 WHERE name = 'Rohan Mehta'
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+UPDATE Faculty SET salary = salary * 1.10 WHERE dept_id = 1
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Rows matched: 2  Changed: 2  Warnings: 0
+
+--------------
+UPDATE Enrollment SET grade = 'A' WHERE student_id = 2 AND course_id = 1
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT '--- After updates ---' AS info
+--------------
+
++-----------------------+
+| info                  |
++-----------------------+
+| --- After updates --- |
++-----------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT name, cgpa FROM Student WHERE name = 'Rohan Mehta'
+--------------
+
++-------------+------+
+| name        | cgpa |
++-------------+------+
+| Rohan Mehta | 8.00 |
++-------------+------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT name, salary FROM Faculty ORDER BY faculty_id
+--------------
+
++----------+----------+
+| name     | salary   |
++----------+----------+
+| Dr. Iyer | 99000.00 |
+| Dr. Rao  | 93500.00 |
+| Dr. Khan | 80000.00 |
+| Dr. Das  | 82000.00 |
++----------+----------+
+4 rows in set (0.00 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+DELETE FROM Enrollment WHERE student_id = 8
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+DELETE FROM Student    WHERE student_id = 8
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SELECT COUNT(*) AS students_after_delete FROM Student
+--------------
+
++-----------------------+
+| students_after_delete |
++-----------------------+
+|                     7 |
++-----------------------+
+1 row in set (0.00 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Violation: duplicate email (UNIQUE)' AS info
+--------------
+
++-------------------------------------+
+| info                                |
++-------------------------------------+
+| Violation: duplicate email (UNIQUE) |
++-------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES (''X'',''asha@uni.edu'',20,7,1)')
+--------------
+
++-------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+
+| result                                                                        | statement                                                                           |
++-------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+
+| REJECTED (error 1062): Duplicate entry 'asha@uni.edu' for key 'Student.email' | INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES ('X','asha@uni.edu',20,7,1) |
++-------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Violation: cgpa 12 (CHECK)' AS info
+--------------
+
++----------------------------+
+| info                       |
++----------------------------+
+| Violation: cgpa 12 (CHECK) |
++----------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES (''Y'',''y@uni.edu'',20,12,1)')
+--------------
+
++----------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+| result                                                               | statement                                                                         |
++----------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+| REJECTED (error 3819): Check constraint 'Student_chk_2' is violated. | INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES ('Y','y@uni.edu',20,12,1) |
++----------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Violation: NULL name (NOT NULL)' AS info
+--------------
+
++---------------------------------+
+| info                            |
++---------------------------------+
+| Violation: NULL name (NOT NULL) |
++---------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES (NULL,''z@uni.edu'',20,7,1)')
+--------------
+
++-----------------------------------------------------+-----------------------------------------------------------------------------------+
+| result                                              | statement                                                                         |
++-----------------------------------------------------+-----------------------------------------------------------------------------------+
+| REJECTED (error 1048): Column 'name' cannot be null | INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES (NULL,'z@uni.edu',20,7,1) |
++-----------------------------------------------------+-----------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Violation: unknown department (FOREIGN KEY)' AS info
+--------------
+
++---------------------------------------------+
+| info                                        |
++---------------------------------------------+
+| Violation: unknown department (FOREIGN KEY) |
++---------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES (''W'',''w@uni.edu'',20,7,99)')
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+| result                                                                                                                                                                                                  | statement                                                                         |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+| REJECTED (error 1452): Cannot add or update a child row: a foreign key constraint fails (`academic`.`Student`, CONSTRAINT `Student_ibfk_1` FOREIGN KEY (`dept_id`) REFERENCES `Department` (`dept_id`)) | INSERT INTO Student(name,email,age,cgpa,dept_id) VALUES ('W','w@uni.edu',20,7,99) |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT 'Violation: delete department that is still referenced (FOREIGN KEY)' AS info
+--------------
+
++---------------------------------------------------------------------+
+| info                                                                |
++---------------------------------------------------------------------+
+| Violation: delete department that is still referenced (FOREIGN KEY) |
++---------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+CALL try_run('DELETE FROM Department WHERE dept_id = 1')
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------+
+| result                                                                                                                                                                                                    | statement                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------+
+| REJECTED (error 1451): Cannot delete or update a parent row: a foreign key constraint fails (`academic`.`Course`, CONSTRAINT `Course_ibfk_1` FOREIGN KEY (`dept_id`) REFERENCES `Department` (`dept_id`)) | DELETE FROM Department WHERE dept_id = 1 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------------------------+
+1 row in set (0.00 sec)
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE temp_demo(id INT)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+DROP TABLE temp_demo
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+SELECT 'temp_demo table created and dropped' AS info
+--------------
+
++-------------------------------------+
+| info                                |
++-------------------------------------+
+| temp_demo table created and dropped |
++-------------------------------------+
+1 row in set (0.00 sec)
+
+Bye

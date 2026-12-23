@@ -1,0 +1,105 @@
+=================== inv_manager_user (inventory manager) ===================
+--------------
+UPDATE inventory.Product SET price = 51000 WHERE name = 'Laptop Pro'
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+UPDATE inventory.Product SET stock = stock - 1 WHERE name = 'Phone'
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT product_id, name, price, stock FROM inventory.Product
+--------------
+
++------------+------------+----------+-------+
+| product_id | name       | price    | stock |
++------------+------------+----------+-------+
+|          1 | Laptop Pro | 51000.00 |    10 |
+|          2 | Phone      | 20000.00 |    21 |
++------------+------------+----------+-------+
+2 rows in set (0.00 sec)
+
+--------------
+DELETE FROM inventory.Product WHERE product_id = 2
+--------------
+
+ERROR 1142 (42000) at line 5: DELETE command denied to user 'inv_manager_user'@'localhost' for table 'Product'
+--------------
+UPDATE inventory.Product SET name = 'Hacked' WHERE product_id = 1
+--------------
+
+ERROR 1143 (42000) at line 6: UPDATE command denied to user 'inv_manager_user'@'localhost' for column 'name' in table 'Product'
+--------------
+SELECT * FROM inventory.Product_Audit
+--------------
+
+ERROR 1142 (42000) at line 7: SELECT command denied to user 'inv_manager_user'@'localhost' for table 'Product_Audit'
+Bye
+=================== auditor_user (read-only auditor) ===================
+--------------
+SELECT COUNT(*) AS products_visible FROM inventory.Product
+--------------
+
++------------------+
+| products_visible |
++------------------+
+|                2 |
++------------------+
+1 row in set (0.00 sec)
+
+--------------
+UPDATE inventory.Product SET price = 1 WHERE product_id = 1
+--------------
+
+ERROR 1142 (42000) at line 3: UPDATE command denied to user 'auditor_user'@'localhost' for table 'Product'
+--------------
+DELETE FROM inventory.Product_Audit
+--------------
+
+ERROR 1142 (42000) at line 4: DELETE command denied to user 'auditor_user'@'localhost' for table 'Product_Audit'
+--------------
+SELECT audit_id, product_id, operation, old_price, new_price, old_stock, new_stock, changed_by FROM inventory.Product_Audit ORDER BY audit_id
+--------------
+
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+| audit_id | product_id | operation | old_price | new_price | old_stock | new_stock | changed_by                 |
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+|        1 |          1 | UPDATE    |  55000.00 |  52000.00 |        10 |        10 | root@localhost             |
+|        2 |          2 | UPDATE    |  20000.00 |  20000.00 |        25 |        22 | root@localhost             |
+|        3 |          3 | DELETE    |   3000.00 |      NULL |        60 |      NULL | root@localhost             |
+|        4 |          1 | UPDATE    |  52000.00 |  51000.00 |        10 |        10 | inv_manager_user@localhost |
+|        5 |          2 | UPDATE    |  20000.00 |  20000.00 |        22 |        21 | inv_manager_user@localhost |
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+5 rows in set (0.00 sec)
+
+Bye
+=================== admin_user (administrator) ===================
+--------------
+DELETE FROM inventory.Product WHERE product_id = 2
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SELECT audit_id, product_id, operation, old_price, new_price, old_stock, new_stock, changed_by FROM inventory.Product_Audit ORDER BY audit_id
+--------------
+
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+| audit_id | product_id | operation | old_price | new_price | old_stock | new_stock | changed_by                 |
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+|        1 |          1 | UPDATE    |  55000.00 |  52000.00 |        10 |        10 | root@localhost             |
+|        2 |          2 | UPDATE    |  20000.00 |  20000.00 |        25 |        22 | root@localhost             |
+|        3 |          3 | DELETE    |   3000.00 |      NULL |        60 |      NULL | root@localhost             |
+|        4 |          1 | UPDATE    |  52000.00 |  51000.00 |        10 |        10 | inv_manager_user@localhost |
+|        5 |          2 | UPDATE    |  20000.00 |  20000.00 |        22 |        21 | inv_manager_user@localhost |
+|        6 |          2 | DELETE    |  20000.00 |      NULL |        21 |      NULL | admin_user@localhost       |
++----------+------------+-----------+-----------+-----------+-----------+-----------+----------------------------+
+6 rows in set (0.00 sec)
+
+Bye

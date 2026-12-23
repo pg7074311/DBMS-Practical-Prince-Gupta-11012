@@ -1,0 +1,311 @@
+--------------
+DROP DATABASE IF EXISTS norm
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.00 sec)
+
+--------------
+CREATE DATABASE norm
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SET SQL_SAFE_UPDATES = 0
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Order_Data_1NF (
+    order_id      INT,
+    order_date    DATE,
+    customer_id   INT,
+    customer_name VARCHAR(80),
+    customer_city VARCHAR(50),
+    product_id    INT,
+    product_name  VARCHAR(80),
+    unit_price    DECIMAL(10,2),
+    quantity      INT,
+    PRIMARY KEY (order_id, product_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Order_Data_1NF VALUES
+ (1,'2026-11-01',101,'Asha','Delhi',  501,'Laptop',55000,1),
+ (1,'2026-11-01',101,'Asha','Delhi',  502,'Mouse',  800,2),
+ (2,'2026-11-05',102,'Rohan','Mumbai',501,'Laptop',55000,1),
+ (3,'2026-11-09',101,'Asha','Delhi',  503,'Keyboard',1500,1)
+--------------
+
+Query OK, 4 rows affected (0.00 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+CREATE TABLE Order_Header_2NF (order_id INT PRIMARY KEY, order_date DATE,
+    customer_id INT, customer_name VARCHAR(80), customer_city VARCHAR(50))
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Product_2NF (product_id INT PRIMARY KEY, product_name VARCHAR(80), unit_price DECIMAL(10,2))
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Order_Line_2NF (order_id INT, product_id INT, quantity INT, PRIMARY KEY(order_id,product_id))
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Order_Header_2NF SELECT DISTINCT order_id,order_date,customer_id,customer_name,customer_city FROM Order_Data_1NF
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Product_2NF      SELECT DISTINCT product_id,product_name,unit_price FROM Order_Data_1NF
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Order_Line_2NF   SELECT order_id,product_id,quantity FROM Order_Data_1NF
+--------------
+
+Query OK, 4 rows affected (0.00 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+CREATE TABLE Customer (
+    customer_id   INT PRIMARY KEY,
+    customer_name VARCHAR(80) NOT NULL,
+    customer_city VARCHAR(50)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Product (
+    product_id   INT PRIMARY KEY,
+    product_name VARCHAR(80) NOT NULL,
+    unit_price   DECIMAL(10,2) NOT NULL CHECK (unit_price > 0)
+)
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+CREATE TABLE Orders (
+    order_id    INT PRIMARY KEY,
+    order_date  DATE NOT NULL,
+    customer_id INT NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES Customer(customer_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+CREATE TABLE Order_Item (
+    order_id   INT,
+    product_id INT,
+    quantity   INT NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (order_id, product_id),
+    FOREIGN KEY (order_id)   REFERENCES Orders(order_id),
+    FOREIGN KEY (product_id) REFERENCES Product(product_id)
+)
+--------------
+
+Query OK, 0 rows affected (0.01 sec)
+
+--------------
+INSERT INTO Customer SELECT DISTINCT customer_id,customer_name,customer_city FROM Order_Header_2NF
+--------------
+
+Query OK, 2 rows affected (0.00 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Product  SELECT * FROM Product_2NF
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Orders   SELECT order_id,order_date,customer_id FROM Order_Header_2NF
+--------------
+
+Query OK, 3 rows affected (0.00 sec)
+Records: 3  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO Order_Item SELECT * FROM Order_Line_2NF
+--------------
+
+Query OK, 4 rows affected (0.00 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+CREATE VIEW Rejoined AS
+SELECT o.order_id, o.order_date, c.customer_id, c.customer_name, c.customer_city,
+       p.product_id, p.product_name, p.unit_price, oi.quantity
+FROM Orders o
+JOIN Customer c    ON c.customer_id = o.customer_id
+JOIN Order_Item oi ON oi.order_id   = o.order_id
+JOIN Product p     ON p.product_id  = oi.product_id
+--------------
+
+Query OK, 0 rows affected (0.00 sec)
+
+--------------
+SELECT '--- Lossless-join check: rows in original but not in rejoin (expect 0) ---' AS info
+--------------
+
++----------------------------------------------------------------------------+
+| info                                                                       |
++----------------------------------------------------------------------------+
+| --- Lossless-join check: rows in original but not in rejoin (expect 0) --- |
++----------------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT COUNT(*) AS lost_rows FROM Order_Data_1NF d
+WHERE NOT EXISTS (SELECT 1 FROM Rejoined r
+                  WHERE r.order_id = d.order_id AND r.product_id = d.product_id
+                    AND r.order_date = d.order_date AND r.customer_id = d.customer_id
+                    AND r.customer_name = d.customer_name AND r.customer_city = d.customer_city
+                    AND r.product_name = d.product_name AND r.unit_price = d.unit_price
+                    AND r.quantity = d.quantity)
+--------------
+
++-----------+
+| lost_rows |
++-----------+
+|         0 |
++-----------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT '--- Spurious rows in rejoin (expect 0) ---' AS info
+--------------
+
++--------------------------------------------+
+| info                                       |
++--------------------------------------------+
+| --- Spurious rows in rejoin (expect 0) --- |
++--------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT COUNT(*) AS spurious_rows FROM Rejoined r
+WHERE NOT EXISTS (SELECT 1 FROM Order_Data_1NF d
+                  WHERE r.order_id = d.order_id AND r.product_id = d.product_id
+                    AND r.order_date = d.order_date AND r.customer_id = d.customer_id
+                    AND r.customer_name = d.customer_name AND r.customer_city = d.customer_city
+                    AND r.product_name = d.product_name AND r.unit_price = d.unit_price
+                    AND r.quantity = d.quantity)
+--------------
+
++---------------+
+| spurious_rows |
++---------------+
+|             0 |
++---------------+
+1 row in set (0.00 sec)
+
+--------------
+SELECT '--- Insertion anomaly fixed: add product with no order ---' AS info
+--------------
+
++------------------------------------------------------------+
+| info                                                       |
++------------------------------------------------------------+
+| --- Insertion anomaly fixed: add product with no order --- |
++------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+INSERT INTO Product VALUES (504,'Monitor',12000)
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SELECT '--- Update anomaly fixed: one-row city update ---' AS info
+--------------
+
++---------------------------------------------------+
+| info                                              |
++---------------------------------------------------+
+| --- Update anomaly fixed: one-row city update --- |
++---------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+UPDATE Customer SET customer_city = 'Gurgaon' WHERE customer_id = 101
+--------------
+
+Query OK, 1 row affected (0.01 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT * FROM Customer ORDER BY customer_id
+--------------
+
++-------------+---------------+---------------+
+| customer_id | customer_name | customer_city |
++-------------+---------------+---------------+
+|         101 | Asha          | Gurgaon       |
+|         102 | Rohan         | Mumbai        |
++-------------+---------------+---------------+
+2 rows in set (0.00 sec)
+
+--------------
+SELECT '--- Deletion anomaly fixed: deleting an order keeps the product ---' AS info
+--------------
+
++---------------------------------------------------------------------+
+| info                                                                |
++---------------------------------------------------------------------+
+| --- Deletion anomaly fixed: deleting an order keeps the product --- |
++---------------------------------------------------------------------+
+1 row in set (0.00 sec)
+
+--------------
+DELETE FROM Order_Item WHERE order_id = 2
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+DELETE FROM Orders WHERE order_id = 2
+--------------
+
+Query OK, 1 row affected (0.00 sec)
+
+--------------
+SELECT * FROM Product ORDER BY product_id
+--------------
+
++------------+--------------+------------+
+| product_id | product_name | unit_price |
++------------+--------------+------------+
+|        501 | Laptop       |   55000.00 |
+|        502 | Mouse        |     800.00 |
+|        503 | Keyboard     |    1500.00 |
+|        504 | Monitor      |   12000.00 |
++------------+--------------+------------+
+4 rows in set (0.00 sec)
+
+Bye
